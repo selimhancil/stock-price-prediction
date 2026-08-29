@@ -1,348 +1,175 @@
 # 📈 Stock Price Prediction with PyTorch — LSTM, GRU, BiLSTM & Transformer
 
-Amazon (AMZN) hisse senedi kapanış fiyatlarını **4 farklı derin öğrenme modeli** ile tahmin eden, production-grade, uçtan uca bir makine öğrenimi projesi.
+An end-to-end, production-grade machine learning project using PyTorch to forecast Amazon (AMZN) stock prices using **4 different deep learning architectures** with complete feature engineering, REST API, interactive web dashboard, and Docker deployment.
 
 ---
 
-## 📋 Proje Özeti
+## 📋 Project Summary
 
-Bu proje, finansal zaman serisi tahmininde kullanılan dört farklı sinir ağı mimarisini kapsamlı şekilde karşılaştırır:
+This project showcases and compares four distinct neural network architectures used for financial time-series forecasting:
 
-| Model | Açıklama |
-|:------|:---------|
-| **LSTM** | Long Short-Term Memory — uzun vadeli bağımlılıkları yakalayan kapılı RNN |
-| **GRU** | Gated Recurrent Unit — LSTM'in sadeleştirilmiş, daha hızlı versiyonu |
-| **BiLSTM** | Bidirectional LSTM — sekansı hem ileri hem geri işleyen çift yönlü model |
-| **Transformer** | Self-Attention tabanlı modern mimari — paralel işleme, pozisyonel kodlama |
+| Model | Description |
+|:------|:------------|
+| **LSTM** | Long Short-Term Memory — Gated Recurrent Neural Network designed to capture long-term dependencies. |
+| **GRU** | Gated Recurrent Unit — A streamlined, faster version of the LSTM with fewer parameters. |
+| **BiLSTM** | Bidirectional LSTM — Processes the sequence in both forward and backward directions for richer context. |
+| **Transformer** | Self-Attention based architecture — Leveraging positional encoding and parallel head processing. |
 
-### Temel Özellikler
+### Core Features
 
-- 🔄 **Teknik göstergeler**: SMA, EMA, RSI, MACD, Bollinger Bands, volatilite
-- 📊 **6 değerlendirme metriği**: MSE, RMSE, MAE, MAPE, R², Directional Accuracy
-- ⚡ **Gelişmiş eğitim**: Mini-batch DataLoader, Early Stopping, LR Scheduler, Gradient Clipping
-- 📈 **6 profesyonel grafik**: Fiyat+göstergeler, loss eğrisi, tahmin karşılaştırma, residual, lag, hata analizi
-- 🧪 **Unit testler**: pytest ile model doğrulama
-- 🖥️ **CLI desteği**: argparse ile tüm parametreler komut satırından ayarlanabilir
-- 💾 **Checkpoint**: En iyi modeller otomatik kaydedilir
-- 🔁 **Reproducibility**: Seed sabitleme ile tekrarlanabilir sonuçlar
+- 🔄 **Feature Engineering**: Built-in calculations for SMA (7, 21), EMA (14), RSI (14), MACD, Bollinger Bands, and daily returns/volatility.
+- 📊 **6 Evaluation Metrics**: Compares models using MSE, RMSE, MAE, MAPE, R², and Directional Accuracy.
+- ⚡ **Advanced Training Loop**: Multi-feature DataLoader, Early Stopping, Learning Rate Scheduler, Gradient Clipping, and validation loops.
+- 📈 **6 Diagnostic Plots**: Historical prices with indicators, training loss curve, actual vs predicted comparison, residuals, lag autocorrelation, and error-over-time scatter plots.
+- 🧪 **Unit Tests**: Full suite of 21 test assertions written in `pytest`.
+- 🖥️ **CLI Command Line Interface**: Run and customize parameters (epochs, lr, lookback, models) straight from the terminal.
+- 🔐 **Fintech Web Dashboard**: Secure dashboard (FinVision) featuring login controls, real-time currency converters (USD/TRY), and an AI FinChat copilot with domain-restricted responses.
 
 ---
 
-## 📁 Dizin Yapısı
+## 📁 Directory Structure
 
 ```text
 stock-price-prediction/
 ├── .gitignore
-├── docker-compose.yml                     # 🐳 Docker Compose (API + Dashboard)
+├── docker-compose.yml                     # 🐳 Docker Compose configuration
 ├── api/                                   # 🌐 FastAPI REST API
 │   ├── __init__.py
 │   ├── main.py                            # Endpoints: /health, /models, /predict, /train
-│   ├── schemas.py                         # Pydantic request/response modelleri
+│   ├── schemas.py                         # Pydantic schemas
 │   └── Dockerfile
-├── dashboard/                             # 📊 Streamlit Dashboard
-│   ├── app.py                             # İnteraktif web arayüzü
+├── dashboard/                             # 📊 Streamlit Dashboard (FinVision)
+│   ├── app.py                             # Interactive interface & FinChat AI
 │   └── Dockerfile
 ├── scripts/
-│   └── train_and_save.py                  # Deploy öncesi eğitim scripti
-├── data/                                  # Cache edilmiş veri (CSV)
+│   └── train_and_save.py                  # Pipeline training script
+├── data/                                  # Cached market data (CSV)
 ├── notebooks/
-│   └── Stock_Prediction_PyTorch.ipynb     # Etkileşimli notebook
+│   └── Stock_Prediction_PyTorch.ipynb     # Interactive Jupyter Notebook
 ├── src/
 │   ├── __init__.py
-│   ├── config.py                          # Merkezi konfigürasyon
-│   ├── data_loader.py                     # Veri çekme, normalizasyon, DataLoader
-│   ├── feature_engineering.py             # Teknik göstergeler
-│   ├── models.py                          # 4 model: LSTM, GRU, BiLSTM, Transformer
-│   ├── train_and_evaluate.py              # Eğitim + değerlendirme + CLI
-│   ├── utils.py                           # Seed, logging, EarlyStopping, checkpoint
-│   └── visualize.py                       # 6 grafik fonksiyonu
-├── results/                               # Üretilen grafikler
-├── checkpoints/                           # Model checkpoint dosyaları (.pt)
+│   ├── config.py                          # Config definitions (Dataclasses)
+│   ├── data_loader.py                     # Data loaders and caching
+│   ├── feature_engineering.py             # Feature engineering functions
+│   ├── models.py                          # LSTM, GRU, BiLSTM, Transformer implementations
+│   ├── train_and_evaluate.py              # Main training loop & CLI
+│   ├── utils.py                           # Random seed, Early stopping, checkpoints
+│   └── visualize.py                       # Visual diagnostic plots
+├── results/                               # Generated diagnostic plots (PNG)
+├── checkpoints/                           # Saved model checkpoints (.pt)
 ├── tests/
-│   └── test_models.py                     # Unit testler (pytest)
+│   └── test_models.py                     # pytest files
 ├── requirements.txt
 └── README.md
 ```
 
 ---
 
-## 🚀 Kurulum ve Çalıştırma
+## 🚀 Installation & Setup
 
-### Ön Koşullar
+### Prerequisites
 - Python 3.10+
 - pip
 
-### 1. Proje dizinine gidin
+### 1. Clone the repository and navigate to the folder
 ```bash
 cd stock-price-prediction
 ```
 
-### 2. Sanal ortam oluşturun (önerilir)
+### 2. Set up a virtual environment (Recommended)
 ```bash
 python -m venv venv
 source venv/bin/activate   # macOS/Linux
 # venv\Scripts\activate    # Windows
 ```
 
-### 3. Bağımlılıkları yükleyin
+### 3. Install dependencies
 ```bash
 pip install -r requirements.txt
 ```
 
-### 4. Çalıştırma
+### 4. Running the Project
 
-#### Tüm modelleri varsayılan ayarlarla eğitin:
+#### Train all models using default configs:
 ```bash
 cd src
 python train_and_evaluate.py
 ```
 
-#### Belirli modelleri seçerek çalıştırın:
+#### Train specific models:
 ```bash
-python train_and_evaluate.py --models lstm gru
+python train_and_evaluate.py --models lstm gru --epochs 50 --lookback 30
 ```
 
-#### Tüm parametreleri özelleştirin:
+#### View CLI parameters:
 ```bash
-python train_and_evaluate.py \
-    --ticker AMZN \
-    --epochs 200 \
-    --batch-size 128 \
-    --lr 0.0005 \
-    --hidden-dim 64 \
-    --num-layers 3 \
-    --dropout 0.3 \
-    --patience 20 \
-    --lookback 30 \
-    --models lstm gru bilstm transformer
+python train_and_evaluate.py --help
 ```
 
-#### Sadece Close fiyatı ile (teknik göstergesiz):
-```bash
-python train_and_evaluate.py --no-features --models lstm gru
-```
+---
 
-#### Farklı hisse senedi:
-```bash
-python train_and_evaluate.py --ticker AAPL --period 5y
-```
+## 🧪 Testing
 
-### 5. Jupyter Notebook ile çalıştırma
-```bash
-jupyter notebook notebooks/Stock_Prediction_PyTorch.ipynb
-```
-
-### 6. Unit testleri çalıştırma
+To run the unit test assertions ensuring model output dimensions, reproducibility, and parameter flow:
 ```bash
 python -m pytest tests/ -v
 ```
 
 ---
 
-## ⚙️ Hiper-parametreler
+## 🌐 Deployment (FastAPI + Streamlit + Docker)
 
-| Parametre | Varsayılan | CLI Flag | Açıklama |
-|:----------|:-----------|:---------|:---------|
-| Ticker | AMZN | `--ticker` | Hisse senedi sembolü |
-| Period | 10y | `--period` | Geçmiş veri aralığı |
-| Lookback | 20 | `--lookback` | Sliding window pencere boyutu |
-| Train/Val/Test | 70/15/15 | — | Veri bölme oranları |
-| Batch Size | 64 | `--batch-size` | Mini-batch boyutu |
-| Hidden Dim | 32 | `--hidden-dim` | RNN gizli boyutu |
-| Num Layers | 2 | `--num-layers` | Katman sayısı |
-| Dropout | 0.2 | `--dropout` | Dropout oranı |
-| Epochs | 100 | `--epochs` | Maksimum epoch |
-| Learning Rate | 0.001 | `--lr` | Başlangıç öğrenme oranı |
-| Patience | 15 | `--patience` | Early stopping sabır değeri |
-| Grad Clip | 1.0 | `--max-grad-norm` | Gradient clipping eşiği |
-| Seed | 42 | `--seed` | Random seed |
-
----
-
-## 📊 LSTM vs GRU vs BiLSTM vs Transformer Karşılaştırma
-
-> **Not:** Aşağıdaki değerler örnek çalıştırma sonuçlarıdır. Gerçek değerler veri ve donanıma göre değişir.
-
-| Metrik | LSTM | GRU | BiLSTM | Transformer |
-|:-------|:-----|:----|:-------|:------------|
-| **Parametre Sayısı** | ~9K | ~7K | ~17K | ~22K |
-| **Eğitim Süresi (s)** | ~15–25 | ~12–20 | ~20–35 | ~25–40 |
-| **Test MSE** | — | — | — | — |
-| **Test RMSE** | — | — | — | — |
-| **Test MAE** | — | — | — | — |
-| **Test MAPE (%)** | — | — | — | — |
-| **Test R²** | — | — | — | — |
-| **Directional Acc (%)** | — | — | — | — |
-
-> Güncel sonuçlar için `python src/train_and_evaluate.py` çalıştırın — tablo konsola yazdırılır.
-
----
-
-## 🔧 Teknik Göstergeler
-
-Proje, `feature_engineering.py` modülü ile aşağıdaki göstergeleri otomatik hesaplar:
-
-| Gösterge | Formül | Pencere |
-|:---------|:-------|:--------|
-| **SMA** | $\text{SMA}_n = \frac{1}{n}\sum_{i=0}^{n-1} p_{t-i}$ | 7, 21 gün |
-| **EMA** | $\text{EMA}_t = \alpha \cdot p_t + (1-\alpha) \cdot \text{EMA}_{t-1}$ | 14 gün |
-| **RSI** | $\text{RSI} = 100 - \frac{100}{1 + RS}$ | 14 gün |
-| **MACD** | $\text{MACD} = \text{EMA}_{12} - \text{EMA}_{26}$ | 12/26/9 |
-| **Bollinger** | $\text{Upper/Lower} = \text{SMA}_{20} \pm 2\sigma$ | 20 gün |
-| **Volatilite** | Rolling Std(returns) | 20 gün |
-| **Returns** | Günlük % değişim + log return | — |
-
----
-
-## 📈 Üretilen Grafikler
-
-Pipeline çalıştırıldığında `results/` dizininde 6 grafik otomatik üretilir:
-
-| Grafik | Dosya | Açıklama |
-|:-------|:------|:---------|
-| Fiyat + Göstergeler | `price_with_indicators.png` | Kapanış fiyatı, SMA'lar ve Bollinger Bantları |
-| Eğitim Loss | `training_loss.png` | 4 modelin train/val loss eğrileri (log scale) |
-| Tahmin Karşılaştırma | `actual_vs_predicted.png` | Gerçek vs. 4 model tahmini |
-| Residual Analizi | `residual_analysis.png` | Hata dağılımı (scatter + histogram) |
-| Lag Analizi | `lag_analysis.png` | Tahmin hatalarının otokorelasyonu |
-| Hata Zaman Serisi | `prediction_error.png` | Mutlak hata + kümülatif hata |
-
----
-
-## 🏗️ Mimari Diyagram
-
-```mermaid
-graph LR
-    A["yfinance<br/>(AMZN 10y)"] --> B["Feature<br/>Engineering"]
-    B --> C["MinMaxScaler<br/>(-1, 1)"]
-    C --> D["Sliding Window<br/>(lookback=20)"]
-    D --> E["Train/Val/Test<br/>(70/15/15)"]
-    E --> F["DataLoader<br/>(batch=64)"]
-    
-    F --> G["LSTM"]
-    F --> H["GRU"]
-    F --> I["BiLSTM"]
-    F --> J["Transformer"]
-    
-    G --> K["Evaluation<br/>(6 Metrics)"]
-    H --> K
-    I --> K
-    J --> K
-    
-    K --> L["6 Grafik<br/>+ Checkpoint"]
-```
-
----
-
-## ⚠️ Limitations & Critical Reflection
-
-### 🔄 Gecikme Etkisi (Lag Effect)
-
-LSTM, GRU ve benzeri tekrarlayan modeller, finansal zaman serisi tahminlerinde karakteristik bir **gecikme etkisi** sergiler. Model çıktıları, gerçek fiyat hareketini yaklaşık **1 gün gecikmeyle taklit eder**. Bu, modelin "tahmin" yapmaktan ziyade "gecikmeli kopyalama" yaptığı anlamına gelir.
-
-**Düşük MSE/RMSE değerleri yanıltıcıdır** — model, fiyatın otokorelasyonundan yararlanarak matematiksel olarak düşük hata elde eder, ancak gerçek prediktif değeri sınırlıdır.
-
-### 📉 Finansal Piyasalarda Gürültü ve Öngörülemezlik
-
-Finansal piyasalar **yarı-rastgele (semi-stochastic)** yapıdadır. Fiyatı etkileyen faktörler:
-
-- **Makroekonomik göstergeler**: Faiz kararları, enflasyon, işsizlik
-- **Jeopolitik olaylar**: Savaşlar, ticaret savaşları, pandemi
-- **Şirket haberleri**: Kazanç raporları, yönetim değişiklikleri
-- **Piyasa psikolojisi**: FOMO, panik satışı, spekülatif balonlar
-- **Algoritmik trading**: HFT botları, hedge fonları
-
-Bu dışsal faktörlerin hiçbiri salt fiyat verisinden öğrenilemez.
-
-### 📐 Etkin Piyasa Hipotezi (EMH)
-
-**Efficient Market Hypothesis** teorisine göre, mevcut tüm kamuya açık bilgiler zaten fiyata yansımıştır. Dolayısıyla geçmiş fiyat hareketlerinden gelecekteki fiyatları sistematik olarak tahmin etmek teorik olarak mümkün değildir.
-
-### 🎯 Directional Accuracy Meselesi
-
-Gerçek bir trading sistemi için önemli olan metrik MSE/RMSE değil, **yön tahmini doğruluğudur** (Directional Accuracy). %50'nin üzerinde tutarlı bir DA elde etmek bile son derece zordur.
-
-### 🔬 İyileştirme Önerileri
-
-Prodüksiyon düzeyinde bir sistem için:
-
-| İyileştirme | Açıklama |
-|:------------|:---------|
-| **Çoklu veri kaynağı** | Volume, OHLC, sektörel endeksler, makro veriler |
-| **Sentiment analizi** | Haber/sosyal medya NLP analizi |
-| **Ensemble** | Birden fazla modelin ağırlıklı ortalaması |
-| **Walk-forward validation** | Gerçekçi zaman serisi cross-validation |
-| **Risk metrikleri** | Sharpe ratio, maximum drawdown, VaR |
-| **Attention mekanizması** | Temporal attention ile önemli zaman adımlarına odaklanma |
-| **Multi-horizon** | Tek gün yerine çoklu zaman ufku tahmini |
-
-> ⚠️ **Bu proje eğitim amaçlıdır.** Gerçek finansal yatırım kararları için kullanılmamalıdır.
-
----
-
-## 🌐 Deployment (Canlıya Alma)
-
-### Mimari
+### System Architecture
 
 ```mermaid
 graph TB
-    U["🖥️ Kullanıcı"] --> S["Streamlit Dashboard<br/>localhost:8501"]
+    U["🖥️ User Client"] --> S["Streamlit Dashboard<br/>localhost:8501"]
     S --> A["FastAPI Backend<br/>localhost:8000"]
-    A --> M["Checkpoint<br/>(Eğitilmiş Modeller)"]
-    A --> Y["yfinance<br/>(Canlı Veri)"]
+    A --> M["Checkpoints<br/>(Trained Models)"]
+    A --> Y["yfinance API<br/>(Live Market Data)"]
     D["🐳 Docker Compose"] --> S
     D --> A
 ```
 
-### Yol 1: Lokal Çalıştırma
+### Method 1: Local Deployment
 
 ```bash
-# 1. Modelleri eğit
+# 1. Train the models to save best checkpoints
 cd src && python train_and_evaluate.py && cd ..
 
-# 2. API başlat (Terminal 1)
+# 2. Spin up the API server (Terminal 1)
 cd api && uvicorn main:app --port 8000 --reload
 
-# 3. Dashboard başlat (Terminal 2)
+# 3. Spin up the Streamlit interface (Terminal 2)
 streamlit run dashboard/app.py
 ```
-→ Tarayıcıda `http://localhost:8501` açılır
+Open **`http://localhost:8501`** in your browser.
 
-### Yol 2: Docker ile
+### Method 2: Docker Compose (One command)
 
+Ensure your model checkpoints are generated first:
 ```bash
-# Önce modelleri eğitin (checkpoint oluşması lazım)
 cd src && python train_and_evaluate.py && cd ..
-
-# Docker ile her iki servisi başlatın
 docker-compose up --build
 ```
-→ Dashboard: `http://localhost:8501`
-→ API: `http://localhost:8000/docs` (Swagger UI)
+- **Streamlit Web UI**: `http://localhost:8501`
+- **FastAPI OpenAPI docs (Swagger)**: `http://localhost:8000/docs`
 
-### Yol 3: Bulut Deploy
-
-```bash
-# Railway / Render / Fly.io
-docker build -t stock-predictor .
-docker push <registry>/stock-predictor
-```
-
-### API Kullanımı
+### API Endpoint Usage
 
 ```bash
-# Sağlık kontrolü
+# Health Check
 curl http://localhost:8000/health
 
-# Mevcut modeller
+# Available Models
 curl http://localhost:8000/models
 
-# Tahmin al
+# Fetch Model Prediction
 curl -X POST http://localhost:8000/predict \
   -H "Content-Type: application/json" \
   -d '{"ticker": "AMZN", "model": "lstm"}'
 
-# Model eğit (uzun sürebilir)
+# Train Model on demand
 curl -X POST http://localhost:8000/train \
   -H "Content-Type: application/json" \
   -d '{"ticker": "AMZN", "model": "gru", "epochs": 50}'
@@ -350,6 +177,6 @@ curl -X POST http://localhost:8000/train \
 
 ---
 
-## 📄 Lisans
+## 📄 License
 
-Bu proje eğitim ve araştırma amaçlıdır. MIT Lisansı altında serbestçe kullanılabilir.
+This repository is licensed under the MIT License. Feel free to use and distribute it for research or education.
