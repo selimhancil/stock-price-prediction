@@ -31,10 +31,10 @@ class LSTMModel(nn.Module):
         self.hidden_dim = hidden_dim
         self.num_layers = num_layers
         
-        # LSTM katmanı (batch_first=True ile batch boyutu ilk sırada)
+        # LSTM layer (with batch_first=True, batch size is first)
         self.lstm = nn.LSTM(input_dim, hidden_dim, num_layers, batch_first=True, dropout=dropout if num_layers > 1 else 0.0)
         
-        # Dropout ve tam bağlı katman
+        # Dropout and fully connected layer
         self.dropout = nn.Dropout(dropout)
         self.fc = nn.Linear(hidden_dim, output_dim)
 
@@ -55,17 +55,17 @@ class LSTMModel(nn.Module):
         batch_size = x.size(0)
         device = x.device
         
-        # Başlangıç gizli ve hücre durumlarını sıfır olarak başlat
+        # Initialize initial hidden and cell states to zero
         h0 = torch.zeros(self.num_layers, batch_size, self.hidden_dim).to(device)
         c0 = torch.zeros(self.num_layers, batch_size, self.hidden_dim).to(device)
         
-        # LSTM ileri geçiş
+        # LSTM forward pass
         out, _ = self.lstm(x, (h0, c0))
         
-        # Son zaman adımındaki çıktıyı al
+        # Get the output of the last time step
         out = out[:, -1, :]
         
-        # Dropout ve çıktı katmanı
+        # Dropout and output layer
         out = self.dropout(out)
         out = self.fc(out)
         
@@ -94,10 +94,10 @@ class GRUModel(nn.Module):
         self.hidden_dim = hidden_dim
         self.num_layers = num_layers
         
-        # GRU katmanı
+        # GRU layer
         self.gru = nn.GRU(input_dim, hidden_dim, num_layers, batch_first=True, dropout=dropout if num_layers > 1 else 0.0)
         
-        # Dropout ve tam bağlı katman
+        # Dropout and fully connected layer
         self.dropout = nn.Dropout(dropout)
         self.fc = nn.Linear(hidden_dim, output_dim)
 
@@ -118,16 +118,16 @@ class GRUModel(nn.Module):
         batch_size = x.size(0)
         device = x.device
         
-        # Başlangıç gizli durumunu sıfır olarak başlat
+        # Initialize initial hidden state to zero
         h0 = torch.zeros(self.num_layers, batch_size, self.hidden_dim).to(device)
         
-        # GRU ileri geçiş
+        # GRU forward pass
         out, _ = self.gru(x, h0)
         
-        # Son zaman adımını al
+        # Get the last time step
         out = out[:, -1, :]
         
-        # Dropout ve çıktı
+        # Dropout and output
         out = self.dropout(out)
         out = self.fc(out)
         
@@ -156,10 +156,10 @@ class BiLSTMModel(nn.Module):
         self.hidden_dim = hidden_dim
         self.num_layers = num_layers
         
-        # İki yönlü LSTM (bidirectional=True)
+        # Bidirectional LSTM (bidirectional=True)
         self.lstm = nn.LSTM(input_dim, hidden_dim, num_layers, batch_first=True, dropout=dropout if num_layers > 1 else 0.0, bidirectional=True)
         
-        # Çıktı boyutu iki katına çıkar (ileri ve geri yönler için)
+        # Output dimension doubles (for forward and backward directions)
         self.dropout = nn.Dropout(dropout)
         self.fc = nn.Linear(hidden_dim * 2, output_dim)
 
@@ -180,14 +180,14 @@ class BiLSTMModel(nn.Module):
         batch_size = x.size(0)
         device = x.device
         
-        # Yön sayısı 2 olduğu için h0 ve c0 boyutlarını ayarla
+        # Set dimensions of h0 and c0 since number of directions is 2
         h0 = torch.zeros(self.num_layers * 2, batch_size, self.hidden_dim).to(device)
         c0 = torch.zeros(self.num_layers * 2, batch_size, self.hidden_dim).to(device)
         
-        # LSTM ileri geçiş
+        # LSTM forward pass
         out, _ = self.lstm(x, (h0, c0))
         
-        # Son zaman adımını al
+        # Get the last time step
         out = out[:, -1, :]
         
         out = self.dropout(out)
@@ -220,13 +220,13 @@ class TransformerModel(nn.Module):
     def __init__(self, input_dim: int = 1, d_model: int = 64, n_heads: int = 4, num_layers: int = 2, output_dim: int = 1, dropout: float = 0.2, max_len: int = 500):
         super(TransformerModel, self).__init__()
         
-        # Girdi projeksiyonu: Giriş boyutunu d_model'e eşle
+        # Input projection: Map input dimension to d_model
         self.input_proj = nn.Linear(input_dim, d_model)
         
-        # Öğrenilebilir konumsal kodlama (Positional Encoding)
+        # Learnable positional encoding
         self.pos_encoder = nn.Parameter(torch.randn(1, max_len, d_model))
         
-        # Transformer Encoder Katmanı (batch_first=True gerekli)
+        # Transformer Encoder Layer (batch_first=True is required)
         encoder_layer = nn.TransformerEncoderLayer(d_model=d_model, nhead=n_heads, dim_feedforward=d_model * 4, dropout=dropout, batch_first=True)
         self.transformer_encoder = nn.TransformerEncoder(encoder_layer, num_layers=num_layers)
         
@@ -249,26 +249,26 @@ class TransformerModel(nn.Module):
         """
         seq_len = x.size(1)
         
-        # Girdiyi yansıt
+        # Project the input
         x = self.input_proj(x)
         
-        # Konumsal kodlamayı ekle (ilgili dizi uzunluğu kadar)
+        # Add positional encoding (up to the corresponding sequence length)
         x = x + self.pos_encoder[:, :seq_len, :]
         
-        # Transformer üzerinden geçir
+        # Pass through Transformer
         x = self.transformer_encoder(x)
         
-        # Global ortalama havuzlama (mean pooling)
+        # Global mean pooling
         x = x.mean(dim=1)
         
-        # Dropout ve tam bağlı katman
+        # Dropout and fully connected layer
         x = self.dropout(x)
         x = self.fc(x)
         
         return x
 
 
-# Model kayıt defteri
+# Model registry
 MODEL_REGISTRY: Dict[str, Type[nn.Module]] = {
     'lstm': LSTMModel,
     'gru': GRUModel,
@@ -304,26 +304,26 @@ def get_model(name: str, **kwargs: Any) -> nn.Module:
 
 
 if __name__ == '__main__':
-    # Test parametreleri
+    # Test parameters
     batch_size = 16
     seq_len = 20
     input_dim = 1
     
-    # Sahte girdi tensörü oluştur (batch, seq, feat)
+    # Create dummy input tensor (batch, seq, feat)
     dummy_input = torch.randn(batch_size, seq_len, input_dim)
-    print(f"Input shape: {dummy_input.shape}\n")
+    print(f"Input shape: {dummy_input.shape}\\n")
     
     for model_name in MODEL_REGISTRY.keys():
         print(f"--- Testing {model_name.upper()} Model ---")
         
-        # Modeli yarat
+        # Create the model
         model = get_model(model_name, input_dim=input_dim)
         
-        # Toplam parametre sayısını hesapla
+        # Calculate total number of parameters
         total_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
         
-        # İleri geçiş
+        # Forward pass
         output = model(dummy_input)
         
         print(f"Output shape: {output.shape}")
-        print(f"Total trainable parameters: {total_params}\n")
+        print(f"Total trainable parameters: {total_params}\\n")

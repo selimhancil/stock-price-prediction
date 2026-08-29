@@ -1,16 +1,16 @@
 """
 data_loader.py
 ==============
-Amazon (AMZN) hisse senedi verilerini yfinance ile çeker,
-teknik göstergeler ekler, MinMaxScaler ile normalize eder,
-sliding window ile sekanslar oluşturur ve PyTorch DataLoader
-nesnelerine dönüştürür.
+Fetches Amazon (AMZN) stock data using yfinance,
+adds technical indicators, normalizes with MinMaxScaler,
+creates sequences with sliding window, and converts them to PyTorch DataLoader
+objects.
 
-Geliştirilmiş özellikler:
-  - Veri caching (CSV)
-  - Multi-feature desteği (teknik göstergeler)
-  - Train / Validation / Test üçlü ayrım
-  - torch.utils.data.DataLoader ile mini-batch
+Enhanced features:
+  - Data caching (CSV)
+  - Multi-feature support (technical indicators)
+  - Train / Validation / Test three-way split
+  - Mini-batching with torch.utils.data.DataLoader
 """
 
 import logging
@@ -24,13 +24,13 @@ from torch.utils.data import DataLoader, TensorDataset
 
 logger = logging.getLogger(__name__)
 
-# Proje kök dizini
+# Project root directory
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
 
 
 # ═══════════════════════════════════════════════════════════════════
-# Veri Çekme & Cache
+# Data Fetching & Caching
 # ═══════════════════════════════════════════════════════════════════
 
 def fetch_data(
@@ -39,40 +39,40 @@ def fetch_data(
     cache: bool = True,
 ) -> pd.DataFrame:
     """
-    yfinance ile günlük fiyat verisi indirir; opsiyonel olarak
-    CSV'ye cache'ler.
+    Downloads daily price data using yfinance; optionally
+    caches to CSV.
 
     Parameters
     ----------
     ticker : str
-        Hisse senedi sembolü.
+        Stock ticker symbol.
     period : str
-        Geçmişe dönük aralık.
+        Historical period.
     cache : bool
-        True ise veriyi data/ dizinine CSV olarak kaydeder;
-        dosya mevcutsa diskten okur.
+        If True, saves data to data/ directory as CSV;
+        if file exists, reads from disk.
 
     Returns
     -------
     pd.DataFrame
-        'Date' ve 'Close' (en az) sütunlarını içeren DataFrame.
+        DataFrame containing at least 'Date' and 'Close' columns.
     """
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     cache_path = DATA_DIR / f"{ticker}_{period}.csv"
 
     if cache and cache_path.exists():
-        logger.info("Cache'den yükleniyor: %s", cache_path)
+        logger.info("Loading from cache: %s", cache_path)
         df = pd.read_csv(cache_path, parse_dates=["Date"])
         return df
 
     try:
-        # yfinance'ten indir
+        # Download from yfinance
         import yfinance as yf
 
-        logger.info("yfinance'ten indiriliyor: %s (%s)", ticker, period)
+        logger.info("Downloading from yfinance: %s (%s)", ticker, period)
         df = yf.download(ticker, period=period, auto_adjust=True)
 
-        # yfinance multi-level column desteği (v0.2.18+)
+        # yfinance multi-level column support (v0.2.18+)
         if isinstance(df.columns, pd.MultiIndex):
             df.columns = df.columns.get_level_values(0)
 
@@ -82,39 +82,39 @@ def fetch_data(
         df.reset_index(inplace=True)
 
         if len(df) == 0:
-            raise ValueError("Boş veri indirildi.")
+            raise ValueError("Empty data downloaded.")
 
         if cache:
             df.to_csv(cache_path, index=False)
-            logger.info("Cache kaydedildi: %s", cache_path)
+            logger.info("Cache saved: %s", cache_path)
 
         return df
     except Exception as e:
-        logger.warning("yfinance bağlantı hatası (Çevrimdışı/Offline modu): %s", e)
+        logger.warning("yfinance connection error (Offline mode): %s", e)
         if cache_path.exists():
-            logger.info("Çevrimdışı mod: Mevcut cache yükleniyor: %s", cache_path)
+            logger.info("Offline mode: Loading existing cache: %s", cache_path)
             df = pd.read_csv(cache_path)
-            # Date sütununu datetime nesnesine çevir
+            # Convert Date column to datetime object
             if "Date" in df.columns:
                 df["Date"] = pd.to_datetime(df["Date"])
             return df
         else:
-            # En azından herhangi bir cache dosyasını bulmaya çalış
+            # Try to find at least some cache file
             csv_files = list(DATA_DIR.glob("*.csv"))
             if csv_files:
-                logger.info("Çevrimdışı mod: Alternatif cache yükleniyor: %s", csv_files[0])
+                logger.info("Offline mode: Loading alternative cache: %s", csv_files[0])
                 df = pd.read_csv(csv_files[0])
                 if "Date" in df.columns:
                     df["Date"] = pd.to_datetime(df["Date"])
                 return df
             raise RuntimeError(
-                f"Bağlantı hatası ve yerel cache bulunamadı! Ticker: {ticker}. "
-                "Lütfen en az bir kez internete bağlanıp verileri çekin."
+                f"Connection error and no local cache found! Ticker: {ticker}. "
+                "Please connect to the internet at least once and fetch the data."
             )
 
 
 # ═══════════════════════════════════════════════════════════════════
-# Normalizasyon
+# Normalization
 # ═══════════════════════════════════════════════════════════════════
 
 def normalize(
@@ -122,14 +122,14 @@ def normalize(
     feature_range: tuple[float, float] = (-1, 1),
 ) -> tuple[np.ndarray, MinMaxScaler]:
     """
-    MinMaxScaler ile normalize eder.
+    Normalizes using MinMaxScaler.
 
     Parameters
     ----------
     data : np.ndarray
-        (n_samples, n_features) şeklinde 2D dizi.
+        2D array of shape (n_samples, n_features).
     feature_range : tuple
-        Scaler aralığı.
+        Scaler range.
 
     Returns
     -------
@@ -142,7 +142,7 @@ def normalize(
 
 
 # ═══════════════════════════════════════════════════════════════════
-# Sliding Window Sekans Oluşturma
+# Sliding Window Sequence Creation
 # ═══════════════════════════════════════════════════════════════════
 
 def create_sequences(
@@ -150,32 +150,32 @@ def create_sequences(
     lookback: int = 20,
 ) -> tuple[np.ndarray, np.ndarray]:
     """
-    Sliding window yöntemiyle girdi sekansları (X) ve hedef
-    değerleri (y) üretir.
+    Generates input sequences (X) and target
+    values (y) using the sliding window method.
 
     Parameters
     ----------
     data : np.ndarray
-        (n_samples, n_features) şeklinde normalize edilmiş dizi.
+        Normalized array of shape (n_samples, n_features).
     lookback : int
-        Pencere boyutu.
+        Window size.
 
     Returns
     -------
     tuple
         X: (n_samples, lookback, n_features)
-        y: (n_samples, 1) — sadece 'Close' sütununun ilk feature olması beklenir
+        y: (n_samples, 1) — only the 'Close' column is expected to be the first feature
     """
     X, y = [], []
     for i in range(lookback, len(data)):
         X.append(data[i - lookback: i])
-        # Hedef: Close sütunu (index 0)
+        # Target: Close column (index 0)
         y.append(data[i, 0:1])
     return np.array(X, dtype=np.float32), np.array(y, dtype=np.float32)
 
 
 # ═══════════════════════════════════════════════════════════════════
-# Train / Val / Test Ayırma
+# Train / Val / Test Split
 # ═══════════════════════════════════════════════════════════════════
 
 def split_data(
@@ -185,16 +185,16 @@ def split_data(
     val_ratio: float = 0.15,
 ) -> dict[str, np.ndarray]:
     """
-    Zaman sırasını koruyarak Train / Validation / Test ayırır.
+    Splits into Train / Validation / Test preserving time order.
 
     Parameters
     ----------
     X, y : np.ndarray
-        Sekans verileri.
+        Sequence data.
     train_ratio : float
-        Eğitim oranı.
+        Training ratio.
     val_ratio : float
-        Doğrulama oranı (kalan = test).
+        Validation ratio (remainder = test).
 
     Returns
     -------
@@ -219,7 +219,7 @@ def split_data(
 
 
 # ═══════════════════════════════════════════════════════════════════
-# DataLoader Oluşturma
+# DataLoader Creation
 # ═══════════════════════════════════════════════════════════════════
 
 def create_dataloaders(
@@ -227,22 +227,22 @@ def create_dataloaders(
     batch_size: int = 64,
 ) -> dict[str, DataLoader | torch.Tensor]:
     """
-    NumPy dizilerini PyTorch DataLoader'larına dönüştürür.
+    Converts NumPy arrays to PyTorch DataLoaders.
 
     Parameters
     ----------
     splits : dict
-        split_data() çıktısı.
+        Output of split_data().
     batch_size : int
-        Mini-batch boyutu.
+        Mini-batch size.
 
     Returns
     -------
     dict
-        train_loader, val_loader, X_test, y_test (tensör),
+        train_loader, val_loader, X_test, y_test (tensor),
         train_size, val_size
     """
-    # Tensörlere dönüştür
+    # Convert to tensors
     X_train = torch.tensor(splits["X_train"], dtype=torch.float32)
     y_train = torch.tensor(splits["y_train"], dtype=torch.float32)
     X_val = torch.tensor(splits["X_val"], dtype=torch.float32)
@@ -250,12 +250,12 @@ def create_dataloaders(
     X_test = torch.tensor(splits["X_test"], dtype=torch.float32)
     y_test = torch.tensor(splits["y_test"], dtype=torch.float32)
 
-    # DataLoader oluştur
+    # Create DataLoaders
     train_dataset = TensorDataset(X_train, y_train)
     val_dataset = TensorDataset(X_val, y_val)
 
     train_loader = DataLoader(
-        train_dataset, batch_size=batch_size, shuffle=False  # Zaman serisi: shuffle=False
+        train_dataset, batch_size=batch_size, shuffle=False  # Time series: shuffle=False
     )
     val_loader = DataLoader(
         val_dataset, batch_size=batch_size, shuffle=False
@@ -276,7 +276,7 @@ def create_dataloaders(
 
 
 # ═══════════════════════════════════════════════════════════════════
-# Ana Pipeline
+# Main Pipeline
 # ═══════════════════════════════════════════════════════════════════
 
 def prepare_data(
@@ -291,34 +291,34 @@ def prepare_data(
     cache: bool = True,
 ) -> dict:
     """
-    Tam veri hazırlama pipeline'ı:
-      1. Veri çek (+ cache)
-      2. Teknik göstergeler ekle (opsiyonel)
-      3. Normalize et
-      4. Sliding window sekansları oluştur
-      5. Train / Val / Test ayır
-      6. DataLoader'lara dönüştür
+    Full data preparation pipeline:
+      1. Fetch data (+ cache)
+      2. Add technical indicators (optional)
+      3. Normalize
+      4. Create sliding window sequences
+      5. Split Train / Val / Test
+      6. Convert to DataLoaders
 
     Parameters
     ----------
     ticker : str
-        Hisse sembolü.
+        Stock symbol.
     period : str
-        Tarihsel aralık.
+        Historical period.
     lookback : int
-        Pencere boyutu.
+        Window size.
     train_ratio : float
-        Eğitim oranı.
+        Training ratio.
     val_ratio : float
-        Doğrulama oranı.
+        Validation ratio.
     batch_size : int
-        Mini-batch boyutu.
+        Mini-batch size.
     feature_range : tuple
-        MinMaxScaler aralığı.
+        MinMaxScaler range.
     use_features : bool
-        True ise teknik göstergeler eklenir.
+        If True, technical indicators are added.
     cache : bool
-        Veri cache aktif mi.
+        Is data cache active.
 
     Returns
     -------
@@ -327,38 +327,38 @@ def prepare_data(
         scaler, close_scaler, df, input_dim, feature_columns,
         train_size, val_size
     """
-    # 1) Veriyi çek
+    # 1) Fetch data
     df = fetch_data(ticker=ticker, period=period, cache=cache)
-    logger.info("Toplam gün: %d", len(df))
+    logger.info("Total days: %d", len(df))
 
-    # 2) Teknik göstergeler
+    # 2) Technical indicators
     if use_features:
         from feature_engineering import add_all_features, get_feature_columns
         df = add_all_features(df)
         feature_cols = get_feature_columns()
-        logger.info("Özellik sayısı: %d — %s", len(feature_cols), feature_cols)
+        logger.info("Number of features: %d — %s", len(feature_cols), feature_cols)
     else:
         feature_cols = ["Close"]
 
-    # Özellikleri çıkar
+    # Extract features
     feature_data = df[feature_cols].values.astype(np.float32)
     input_dim = feature_data.shape[1]
 
-    # 3) Normalize et (tüm özellikler birlikte)
+    # 3) Normalize (all features together)
     normalized, scaler = normalize(feature_data, feature_range=feature_range)
 
-    # Close sütunu için ayrı scaler (inverse_transform için)
+    # Separate scaler for Close column (for inverse_transform)
     close_data = df["Close"].values.reshape(-1, 1).astype(np.float32)
     _, close_scaler = normalize(close_data, feature_range=feature_range)
 
-    # 4) Sekans oluştur
+    # 4) Create sequences
     X, y = create_sequences(normalized, lookback=lookback)
-    logger.info("Toplam sekans: %d — X: %s, y: %s", len(X), X.shape, y.shape)
+    logger.info("Total sequences: %d — X: %s, y: %s", len(X), X.shape, y.shape)
 
-    # 5) Train / Val / Test ayır
+    # 5) Split Train / Val / Test
     splits = split_data(X, y, train_ratio=train_ratio, val_ratio=val_ratio)
 
-    # 6) DataLoader'lara dönüştür
+    # 6) Convert to DataLoaders
     loaders = create_dataloaders(splits, batch_size=batch_size)
 
     return {
@@ -372,7 +372,7 @@ def prepare_data(
 
 
 # ═══════════════════════════════════════════════════════════════════
-# Doğrudan Çalıştırma
+# Direct Execution
 # ═══════════════════════════════════════════════════════════════════
 
 if __name__ == "__main__":

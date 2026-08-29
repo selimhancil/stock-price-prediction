@@ -1,12 +1,12 @@
 """
 feature_engineering.py
 ======================
-Hisse senedi fiyat tahmin modelleri için teknik göstergeleri (SMA, EMA, RSI,
-MACD, Bollinger Bantları, Günlük Getiriler, Volatilite) hesaplayan ve öznitelik
-mühendisliği (feature engineering) adımlarını gerçekleştiren modül.
+Module for calculating technical indicators (SMA, EMA, RSI, MACD, Bollinger Bands,
+Daily Returns, Volatility) and performing feature engineering steps for stock
+price prediction models.
 
-Tüm fonksiyonlar girdi olarak 'Close' (Kapanış) sütunu içeren bir pandas
-DataFrame kabul eder ve hesaplanan göstergeleri yeni sütunlar olarak ekler.
+All functions accept a pandas DataFrame containing a 'Close' column as input
+and append the calculated indicators as new columns.
 """
 
 from __future__ import annotations
@@ -19,30 +19,30 @@ import pandas as pd
 
 def _validate_close_column(df: pd.DataFrame, column: str = "Close") -> None:
     """
-    DataFrame içinde belirtilen fiyat sütununun bulunup bulunmadığını doğrular.
+    Validates whether the specified price column exists in the DataFrame.
 
     Parameters
     ----------
     df : pd.DataFrame
-        Kontrol edilecek veri çerçevesi.
+        The dataframe to check.
     column : str, optional
-        Aranan sütun adı (varsayılan: 'Close').
+        The column name to search for (default: 'Close').
 
     Raises
     ------
     TypeError
-        Girdi bir pandas DataFrame değilse.
+        If the input is not a pandas DataFrame.
     ValueError
-        Belirtilen sütun DataFrame içinde yer almıyorsa veya DataFrame boşsa.
+        If the specified column is not in the DataFrame or the DataFrame is empty.
     """
     if not isinstance(df, pd.DataFrame):
-        raise TypeError(f"Girdi bir pandas DataFrame olmalıdır, alınan tip: {type(df).__name__}")
+        raise TypeError(f"Input must be a pandas DataFrame, received type: {type(df).__name__}")
     if df.empty:
-        raise ValueError("Girdi DataFrame'i boş olamaz.")
+        raise ValueError("Input DataFrame cannot be empty.")
     if column not in df.columns:
         raise ValueError(
-            f"'{column}' sütunu DataFrame içinde bulunamadı. "
-            f"Mevcut sütunlar: {list(df.columns)}"
+            f"'{column}' column not found in DataFrame. "
+            f"Available columns: {list(df.columns)}"
         )
 
 
@@ -52,21 +52,21 @@ def add_sma(
     column: str = "Close",
 ) -> pd.DataFrame:
     """
-    Belirtilen pencere boyutları için Basit Hareketli Ortalama (SMA) hesaplar.
+    Calculates Simple Moving Average (SMA) for the specified window sizes.
 
     Parameters
     ----------
     df : pd.DataFrame
-        Fiyat verilerini içeren DataFrame.
+        DataFrame containing price data.
     windows : Sequence[int], optional
-        Hesaplanacak SMA pencere boyutları listesi (varsayılan: [7, 21]).
+        List of SMA window sizes to calculate (default: [7, 21]).
     column : str, optional
-        Hesaplamada kullanılacak fiyat sütunu (varsayılan: 'Close').
+        Price column to use for calculation (default: 'Close').
 
     Returns
     -------
     pd.DataFrame
-        SMA sütunları ('SMA_{w}') eklenmiş DataFrame kopyası.
+        Copy of DataFrame with added SMA columns ('SMA_{w}').
 
     Examples
     --------
@@ -78,10 +78,10 @@ def add_sma(
     _validate_close_column(df, column)
     result_df = df.copy()
 
-    # Her bir pencere boyutu için hareketli ortalama hesapla
+    # Calculate moving average for each window size
     for w in windows:
         if not isinstance(w, int) or w <= 0:
-            raise ValueError(f"Pencere boyutu pozitif bir tamsayı olmalıdır, alınan: {w}")
+            raise ValueError(f"Window size must be a positive integer, received: {w}")
         col_name = f"SMA_{w}"
         result_df[col_name] = result_df[column].rolling(window=w).mean()
 
@@ -94,21 +94,21 @@ def add_ema(
     column: str = "Close",
 ) -> pd.DataFrame:
     """
-    Belirtilen periyot için Üstel Hareketli Ortalama (EMA) hesaplar.
+    Calculates Exponential Moving Average (EMA) for the specified period.
 
     Parameters
     ----------
     df : pd.DataFrame
-        Fiyat verilerini içeren DataFrame.
+        DataFrame containing price data.
     span : int, optional
-        EMA pencere/periyot boyutu (varsayılan: 14).
+        EMA window/period size (default: 14).
     column : str, optional
-        Hesaplamada kullanılacak fiyat sütunu (varsayılan: 'Close').
+        Price column to use for calculation (default: 'Close').
 
     Returns
     -------
     pd.DataFrame
-        EMA sütunu ('EMA_{span}') eklenmiş DataFrame kopyası.
+        Copy of DataFrame with added EMA column ('EMA_{span}').
 
     Examples
     --------
@@ -119,11 +119,11 @@ def add_ema(
     """
     _validate_close_column(df, column)
     if not isinstance(span, int) or span <= 0:
-        raise ValueError(f"Span değeri pozitif bir tamsayı olmalıdır, alınan: {span}")
+        raise ValueError(f"Span value must be a positive integer, received: {span}")
 
     result_df = df.copy()
     col_name = f"EMA_{span}"
-    # Üstel ağırlıklı hareketli ortalama (adjust=False ile özyinelemeli formül)
+    # Exponentially weighted moving average (recursive formula with adjust=False)
     result_df[col_name] = result_df[column].ewm(span=span, adjust=False).mean()
 
     return result_df
@@ -135,26 +135,26 @@ def add_rsi(
     column: str = "Close",
 ) -> pd.DataFrame:
     """
-    Göreceli Güç Endeksini (RSI, Relative Strength Index) hesaplar (0-100 aralığı).
+    Calculates Relative Strength Index (RSI) (0-100 range).
 
-    Formül
+    Formula
     ------
     RSI = 100 - (100 / (1 + RS))
-    RS = Ortalama Kazanç / Ortalama Kayıp (belirtilen periyot boyunca)
+    RS = Average Gain / Average Loss (over the specified period)
 
     Parameters
     ----------
     df : pd.DataFrame
-        Fiyat verilerini içeren DataFrame.
+        DataFrame containing price data.
     period : int, optional
-        RSI hesaplama periyodu (varsayılan: 14).
+        RSI calculation period (default: 14).
     column : str, optional
-        Hesaplamada kullanılacak fiyat sütunu (varsayılan: 'Close').
+        Price column to use for calculation (default: 'Close').
 
     Returns
     -------
     pd.DataFrame
-        RSI sütunu ('RSI_{period}') eklenmiş DataFrame kopyası.
+        Copy of DataFrame with added RSI column ('RSI_{period}').
 
     Examples
     --------
@@ -166,29 +166,29 @@ def add_rsi(
     """
     _validate_close_column(df, column)
     if not isinstance(period, int) or period <= 0:
-        raise ValueError(f"Period değeri pozitif bir tamsayı olmalıdır, alınan: {period}")
+        raise ValueError(f"Period value must be a positive integer, received: {period}")
 
     result_df = df.copy()
 
-    # Günlük fiyat değişimlerini hesapla
+    # Calculate daily price changes
     delta = result_df[column].diff()
 
-    # Pozitif değişimler kazanç, negatif değişimler kayıp olarak ayrıştırılır
+    # Positive changes are parsed as gains, negative changes as losses
     gain = delta.clip(lower=0.0)
     loss = (-delta).clip(lower=0.0)
 
-    # Periyot boyunca basit hareketli ortalama kazanç ve kayıp
+    # Simple moving average gain and loss over the period
     avg_gain = gain.rolling(window=period, min_periods=period).mean()
     avg_loss = loss.rolling(window=period, min_periods=period).mean()
 
-    # Göreceli Güç (RS) ve RSI hesaplama
+    # Relative Strength (RS) and RSI calculation
     rs = avg_gain / avg_loss
     rsi = 100.0 - (100.0 / (1.0 + rs))
 
-    # Sıfıra bölünme ve uç durumların yönetimi:
-    # 1. Kayıp 0 ve kazanç > 0 ise RSI = 100
-    # 2. Hem kazanç hem kayıp 0 ise (fiyat sabit) RSI = 50
-    # 3. Yetersiz veri (NaN) durumunda NaN korunur
+    # Handling division by zero and extreme cases:
+    # 1. If loss is 0 and gain > 0, RSI = 100
+    # 2. If both gain and loss are 0 (constant price), RSI = 50
+    # 3. In case of insufficient data (NaN), NaN is preserved
     rsi = rsi.where(avg_loss != 0.0, 100.0)
     rsi = rsi.where(~((avg_loss == 0.0) & (avg_gain == 0.0)), 50.0)
     rsi = rsi.where(avg_gain.notna() & avg_loss.notna(), np.nan)
@@ -207,9 +207,9 @@ def add_macd(
     column: str = "Close",
 ) -> pd.DataFrame:
     """
-    Hareketli Ortalama Yakınsama Iraksama (MACD) göstergelerini hesaplar.
+    Calculates Moving Average Convergence Divergence (MACD) indicators.
 
-    Formüller
+    Formulas
     ---------
     MACD_Line = EMA(fast) - EMA(slow)
     MACD_Signal = EMA(MACD_Line, signal)
@@ -218,42 +218,42 @@ def add_macd(
     Parameters
     ----------
     df : pd.DataFrame
-        Fiyat verilerini içeren DataFrame.
+        DataFrame containing price data.
     fast : int, optional
-        Hızlı EMA periyodu (varsayılan: 12).
+        Fast EMA period (default: 12).
     slow : int, optional
-        Yavaş EMA periyodu (varsayılan: 26).
+        Slow EMA period (default: 26).
     signal : int, optional
-        Sinyal çizgisi EMA periyodu (varsayılan: 9).
+        Signal line EMA period (default: 9).
     column : str, optional
-        Hesaplamada kullanılacak fiyat sütunu (varsayılan: 'Close').
+        Price column to use for calculation (default: 'Close').
 
     Returns
     -------
     pd.DataFrame
-        'MACD_Line', 'MACD_Signal' ve 'MACD_Hist' sütunları eklenmiş DataFrame kopyası.
+        Copy of DataFrame with added 'MACD_Line', 'MACD_Signal', and 'MACD_Hist' columns.
     """
     _validate_close_column(df, column)
     if fast >= slow:
         raise ValueError(
-            f"Hızlı periyot ({fast}) yavaş periyottan ({slow}) küçük olmalıdır."
+            f"Fast period ({fast}) must be less than slow period ({slow})."
         )
     if fast <= 0 or slow <= 0 or signal <= 0:
-        raise ValueError("Tüm MACD periyotları pozitif tamsayı olmalıdır.")
+        raise ValueError("All MACD periods must be positive integers.")
 
     result_df = df.copy()
 
-    # Hızlı ve yavaş EMA hesaplama
+    # Fast and slow EMA calculation
     ema_fast = result_df[column].ewm(span=fast, adjust=False).mean()
     ema_slow = result_df[column].ewm(span=slow, adjust=False).mean()
 
-    # MACD çizgisi: İki EMA arasındaki fark
+    # MACD line: Difference between the two EMAs
     macd_line = ema_fast - ema_slow
 
-    # Sinyal çizgisi: MACD çizgisinin EMA'sı
+    # Signal line: EMA of the MACD line
     signal_line = macd_line.ewm(span=signal, adjust=False).mean()
 
-    # Histogram: MACD çizgisi ile sinyal çizgisi arasındaki fark
+    # Histogram: Difference between MACD line and signal line
     macd_hist = macd_line - signal_line
 
     result_df["MACD_Line"] = macd_line
@@ -270,9 +270,9 @@ def add_bollinger_bands(
     column: str = "Close",
 ) -> pd.DataFrame:
     """
-    Bollinger Bantlarını (Orta, Üst ve Alt bantlar) hesaplar.
+    Calculates Bollinger Bands (Middle, Upper, and Lower bands).
 
-    Formüller
+    Formulas
     ---------
     BB_Middle = SMA(window)
     BB_Upper = BB_Middle + (num_std * Rolling_Std(window))
@@ -281,34 +281,34 @@ def add_bollinger_bands(
     Parameters
     ----------
     df : pd.DataFrame
-        Fiyat verilerini içeren DataFrame.
+        DataFrame containing price data.
     window : int, optional
-        Bant periyodu / pencere boyutu (varsayılan: 20).
+        Band period / window size (default: 20).
     num_std : float, optional
-        Standart sapma çarpanı (varsayılan: 2.0).
+        Standard deviation multiplier (default: 2.0).
     column : str, optional
-        Hesaplamada kullanılacak fiyat sütunu (varsayılan: 'Close').
+        Price column to use for calculation (default: 'Close').
 
     Returns
     -------
     pd.DataFrame
-        'BB_Middle_{window}', 'BB_Upper_{window}', 'BB_Lower_{window}' sütunları eklenmiş DataFrame kopyası.
+        Copy of DataFrame with added 'BB_Middle_{window}', 'BB_Upper_{window}', 'BB_Lower_{window}' columns.
     """
     _validate_close_column(df, column)
     if not isinstance(window, int) or window <= 0:
-        raise ValueError(f"Window değeri pozitif bir tamsayı olmalıdır, alınan: {window}")
+        raise ValueError(f"Window value must be a positive integer, received: {window}")
     if num_std <= 0:
-        raise ValueError(f"num_std değeri pozitif bir sayı olmalıdır, alınan: {num_std}")
+        raise ValueError(f"num_std value must be a positive number, received: {num_std}")
 
     result_df = df.copy()
 
-    # Orta bant: Basit hareketli ortalama
+    # Middle band: Simple moving average
     middle_band = result_df[column].rolling(window=window).mean()
 
-    # Standart sapma
+    # Standard deviation
     rolling_std = result_df[column].rolling(window=window).std()
 
-    # Üst ve alt bantlar
+    # Upper and lower bands
     upper_band = middle_band + (num_std * rolling_std)
     lower_band = middle_band - (num_std * rolling_std)
 
@@ -324,9 +324,9 @@ def add_daily_returns(
     column: str = "Close",
 ) -> pd.DataFrame:
     """
-    Günlük yüzdesel getiri (percentage return) ve logaritmik getiri (log return) hesaplar.
+    Calculates daily percentage return and log return.
 
-    Formüller
+    Formulas
     ---------
     Daily_Return = (Close_t - Close_{t-1}) / Close_{t-1}
     Log_Return   = ln(Close_t / Close_{t-1})
@@ -334,22 +334,22 @@ def add_daily_returns(
     Parameters
     ----------
     df : pd.DataFrame
-        Fiyat verilerini içeren DataFrame.
+        DataFrame containing price data.
     column : str, optional
-        Hesaplamada kullanılacak fiyat sütunu (varsayılan: 'Close').
+        Price column to use for calculation (default: 'Close').
 
     Returns
     -------
     pd.DataFrame
-        'Daily_Return' ve 'Log_Return' sütunları eklenmiş DataFrame kopyası.
+        Copy of DataFrame with added 'Daily_Return' and 'Log_Return' columns.
     """
     _validate_close_column(df, column)
     result_df = df.copy()
 
-    # Yüzdesel günlük getiri
+    # Percentage daily return
     result_df["Daily_Return"] = result_df[column].pct_change()
 
-    # Logaritmik getiri
+    # Logarithmic return
     result_df["Log_Return"] = np.log(result_df[column] / result_df[column].shift(1))
 
     return result_df
@@ -361,35 +361,35 @@ def add_volatility(
     column: str = "Close",
 ) -> pd.DataFrame:
     """
-    Günlük getirilerin hareketli standart sapması (volatilite) üzerinden oynaklığı hesaplar.
+    Calculates volatility based on the rolling standard deviation of daily returns.
 
     Parameters
     ----------
     df : pd.DataFrame
-        Fiyat verilerini içeren DataFrame.
+        DataFrame containing price data.
     window : int, optional
-        Volatilite pencere boyutu (varsayılan: 20).
+        Volatility window size (default: 20).
     column : str, optional
-        Fiyat sütunu adı (varsayılan: 'Close').
+        Price column name (default: 'Close').
 
     Returns
     -------
     pd.DataFrame
-        'Volatility_{window}' sütunu eklenmiş DataFrame kopyası.
+        Copy of DataFrame with added 'Volatility_{window}' column.
     """
     _validate_close_column(df, column)
     if not isinstance(window, int) or window <= 0:
-        raise ValueError(f"Window değeri pozitif bir tamsayı olmalıdır, alınan: {window}")
+        raise ValueError(f"Window value must be a positive integer, received: {window}")
 
     result_df = df.copy()
 
-    # Eğer 'Daily_Return' sütunu mevcut değilse geçici olarak hesapla
+    # Temporarily calculate 'Daily_Return' if it does not exist
     if "Daily_Return" in result_df.columns:
         returns = result_df["Daily_Return"]
     else:
         returns = result_df[column].pct_change()
 
-    # Getirilerin hareketli standart sapması
+    # Rolling standard deviation of returns
     result_df[f"Volatility_{window}"] = returns.rolling(window=window).std()
 
     return result_df
@@ -410,63 +410,63 @@ def add_all_features(
     volatility_window: int = 20,
 ) -> pd.DataFrame:
     """
-    Tüm teknik göstergeleri hesaplar, eksik (NaN) satırları temizler ve temiz DataFrame döner.
+    Calculates all technical indicators, cleans missing (NaN) rows, and returns a clean DataFrame.
 
-    İşlem Sırası
+    Order of Operations
     ------------
-    1. Basit Hareketli Ortalama (SMA)
-    2. Üstel Hareketli Ortalama (EMA)
-    3. Göreceli Güç Endeksi (RSI)
-    4. MACD (Çizgi, Sinyal, Histogram)
-    5. Bollinger Bantları (Orta, Üst, Alt)
-    6. Günlük Getiriler (Basit ve Logaritmik)
-    7. Volatilite (Getiri Standart Sapması)
-    8. NaN değerlerin filtrelenmesi (drop_na=True ise)
+    1. Simple Moving Average (SMA)
+    2. Exponential Moving Average (EMA)
+    3. Relative Strength Index (RSI)
+    4. MACD (Line, Signal, Histogram)
+    5. Bollinger Bands (Middle, Upper, Lower)
+    6. Daily Returns (Simple and Logarithmic)
+    7. Volatility (Return Standard Deviation)
+    8. Filtering out NaN values (if drop_na=True)
 
     Parameters
     ----------
     df : pd.DataFrame
-        Ham fiyat verisi içeren DataFrame.
+        DataFrame containing raw price data.
     column : str, optional
-        Temel fiyat sütunu (varsayılan: 'Close').
+        Base price column (default: 'Close').
     drop_na : bool, optional
-        Hesaplama başlangıcında oluşan NaN satırların atılıp atılmayacağı (varsayılan: True).
+        Whether to drop NaN rows generated at the beginning of calculations (default: True).
     sma_windows : Sequence[int], optional
-        SMA pencereleri (varsayılan: (7, 21)).
+        SMA windows (default: (7, 21)).
     ema_span : int, optional
-        EMA penceresi (varsayılan: 14).
+        EMA window (default: 14).
     rsi_period : int, optional
-        RSI periyodu (varsayılan: 14).
+        RSI period (default: 14).
     macd_fast : int, optional
-        MACD hızlı EMA periyodu (varsayılan: 12).
+        MACD fast EMA period (default: 12).
     macd_slow : int, optional
-        MACD yavaş EMA periyodu (varsayılan: 26).
+        MACD slow EMA period (default: 26).
     macd_signal : int, optional
-        MACD sinyal EMA periyodu (varsayılan: 9).
+        MACD signal EMA period (default: 9).
     bb_window : int, optional
-        Bollinger Bantları pencere boyutu (varsayılan: 20).
+        Bollinger Bands window size (default: 20).
     bb_num_std : float, optional
-        Bollinger Bantları standart sapma katsayısı (varsayılan: 2.0).
+        Bollinger Bands standard deviation multiplier (default: 2.0).
     volatility_window : int, optional
-        Volatilite pencere boyutu (varsayılan: 20).
+        Volatility window size (default: 20).
 
     Returns
     -------
     pd.DataFrame
-        Tüm öznitelikleri içeren ve indeksleri sıfırlanmış temiz DataFrame.
+        Clean DataFrame containing all features with reset indices.
     """
     _validate_close_column(df, column)
 
-    # 1. SMA hesaplama
+    # 1. SMA calculation
     res = add_sma(df, windows=sma_windows, column=column)
 
-    # 2. EMA hesaplama
+    # 2. EMA calculation
     res = add_ema(res, span=ema_span, column=column)
 
-    # 3. RSI hesaplama
+    # 3. RSI calculation
     res = add_rsi(res, period=rsi_period, column=column)
 
-    # 4. MACD hesaplama
+    # 4. MACD calculation
     res = add_macd(
         res,
         fast=macd_fast,
@@ -475,7 +475,7 @@ def add_all_features(
         column=column,
     )
 
-    # 5. Bollinger Bantları hesaplama
+    # 5. Bollinger Bands calculation
     res = add_bollinger_bands(
         res,
         window=bb_window,
@@ -483,13 +483,13 @@ def add_all_features(
         column=column,
     )
 
-    # 6. Günlük Getiriler hesaplama
+    # 6. Daily Returns calculation
     res = add_daily_returns(res, column=column)
 
-    # 7. Volatilite hesaplama
+    # 7. Volatility calculation
     res = add_volatility(res, window=volatility_window, column=column)
 
-    # 8. Başlangıçtaki pencere gecikmelerinden kaynaklanan NaN değerleri temizle
+    # 8. Clean NaN values caused by initial window lags
     if drop_na:
         res = res.dropna().reset_index(drop=True)
 
@@ -501,21 +501,21 @@ def get_feature_columns(
     include_close: bool = True,
 ) -> list[str]:
     """
-    Model eğitimi veya analiz için kullanılacak öznitelik sütun isimlerinin listesini döner.
-    'Date' sütunu her durumda hariç tutulur.
+    Returns a list of feature column names to be used for model training or analysis.
+    The 'Date' column is excluded in any case.
 
     Parameters
     ----------
     df : pd.DataFrame, optional
-        Özniteliklerin çıkarılacağı DataFrame. Belirtilmezse varsayılan
-        sütun listesi döndürülür.
+        DataFrame from which to extract features. If not specified, a default
+        column list is returned.
     include_close : bool, optional
-        'Close' sütununun öznitelik listesine dahil edilip edilmeyeceği (varsayılan: True).
+        Whether to include the 'Close' column in the feature list (default: True).
 
     Returns
     -------
     list[str]
-        Öznitelik sütun isimlerinin listesi.
+        List of feature column names.
 
     Examples
     --------
@@ -524,7 +524,7 @@ def get_feature_columns(
     True
     """
     if df is not None:
-        # Belirtilen DataFrame üzerinden 'Date' harici sütunları al
+        # Get columns other than 'Date' from the specified DataFrame
         excluded = {"date", "index"}
         cols = [
             col for col in df.columns
@@ -534,7 +534,7 @@ def get_feature_columns(
             cols = [col for col in cols if col != "Close"]
         return cols
 
-    # Varsayılan gösterge sütun listesi
+    # Default indicator column list
     default_cols = [
         "Close",
         "SMA_7",
@@ -559,19 +559,19 @@ def get_feature_columns(
 
 
 # ---------------------------------------------------------------------------
-# Doğrudan çalıştırıldığında örnek veri ile test ve doğrulama
+# Test and validation with sample data when executed directly
 # ---------------------------------------------------------------------------
 if __name__ == "__main__":
     print("=" * 70)
-    print("🧪 feature_engineering.py — Doğrulama ve Test Çalıştırması")
+    print("🧪 feature_engineering.py — Validation and Test Run")
     print("=" * 70)
 
-    # 100 günlük sentetik hisse senedi fiyat serisi oluştur
+    # Generate a 100-day synthetic stock price series
     np.random.seed(42)
     n_days = 100
     dates = pd.date_range(start="2024-01-01", periods=n_days, freq="B")
 
-    # Geometrik Brownian Hareketi (GBM) ile gerçekçi fiyat simülasyonu
+    # Realistic price simulation with Geometric Brownian Motion (GBM)
     daily_returns = np.random.normal(loc=0.0005, scale=0.015, size=n_days)
     price_path = 150.0 * np.cumprod(1.0 + daily_returns)
 
@@ -580,30 +580,30 @@ if __name__ == "__main__":
         "Close": price_path,
     })
 
-    print(f"\n📊 Ham veri boyutu: {sample_df.shape}")
-    print("İlk 5 satır:")
+    print(f"\n📊 Raw data shape: {sample_df.shape}")
+    print("First 5 rows:")
     print(sample_df.head())
 
-    # Tüm öznitelikleri hesapla
+    # Calculate all features
     df_features = add_all_features(sample_df)
     feature_cols = get_feature_columns(df_features)
 
-    print(f"\n✨ Öznitelik Mühendisliği Sonrası Boyut: {df_features.shape}")
-    print(f"📌 Tespit Edilen Öznitelik Sayısı: {len(feature_cols)}")
-    print(f"📋 Öznitelik Listesi:\n   {feature_cols}")
+    print(f"\n✨ Shape After Feature Engineering: {df_features.shape}")
+    print(f"📌 Number of Detected Features: {len(feature_cols)}")
+    print(f"📋 Feature List:\n   {feature_cols}")
 
-    print("\n📈 İlk 5 Satır (Öznitelikler):")
+    print("\n📈 First 5 Rows (Features):")
     print(df_features.head())
 
-    print("\n🔍 Özet İstatistikler:")
+    print("\n🔍 Summary Statistics:")
     print(df_features[feature_cols].describe().round(4).T)
 
-    # Hızlı assertion testleri
-    assert not df_features.isnull().values.any(), "DataFrame içinde NaN değer bulunmamalı!"
-    assert all(col in df_features.columns for col in feature_cols), "Tüm öznitelikler mevcut olmalı!"
-    assert "Date" not in feature_cols, "Feature listesinde 'Date' sütunu olmamalı!"
-    assert len(df_features) > 0, "Temizlenen veri boş olmamalı!"
+    # Quick assertion tests
+    assert not df_features.isnull().values.any(), "DataFrame must not contain NaN values!"
+    assert all(col in df_features.columns for col in feature_cols), "All features must be present!"
+    assert "Date" not in feature_cols, "'Date' column must not be in the feature list!"
+    assert len(df_features) > 0, "Cleaned data must not be empty!"
 
     print("\n" + "=" * 70)
-    print("✅ Tüm teknik gösterge hesaplamaları ve assertion kontrolleri başarılı!")
+    print("✅ All technical indicator calculations and assertion checks passed successfully!")
     print("=" * 70)

@@ -1,13 +1,13 @@
 """
 main.py
 =======
-FastAPI REST API — Hisse senedi fiyat tahmini servisi.
+FastAPI REST API — Stock price prediction service.
 
 Endpoints:
-  GET  /health   — Sağlık kontrolü
-  GET  /models   — Mevcut modellerin listesi
-  POST /predict  — Checkpoint'tan tahmin
-  POST /train    — Yeni model eğitimi
+  GET  /health   — Health check
+  GET  /models   — List of available models
+  POST /predict  — Prediction from checkpoint
+  POST /train    — New model training
 """
 
 import logging
@@ -20,7 +20,7 @@ import torch
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
-# src modüllerini erişilebilir yap
+# Make src modules accessible
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
@@ -40,7 +40,7 @@ from schemas import (  # noqa: E402
 )
 
 # ═══════════════════════════════════════════════════════════════════
-# App Yapılandırma
+# App Configuration
 # ═══════════════════════════════════════════════════════════════════
 
 logging.basicConfig(level=logging.INFO)
@@ -57,11 +57,11 @@ DEVICE = torch.device(
 
 app = FastAPI(
     title="📈 Stock Price Prediction API",
-    description="LSTM, GRU, BiLSTM ve Transformer ile hisse senedi fiyat tahmini",
+    description="Stock price prediction with LSTM, GRU, BiLSTM and Transformer",
     version="1.0.0",
 )
 
-# CORS — Streamlit ve diğer frontend'lerden erişim
+# CORS — Access from Streamlit and other frontends
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -72,50 +72,50 @@ app.add_middleware(
 
 
 # ═══════════════════════════════════════════════════════════════════
-# Yardımcı Fonksiyonlar
+# Helper Functions
 # ═══════════════════════════════════════════════════════════════════
 
 def _get_checkpoint_path(model_name: str) -> Path:
-    """Model checkpoint dosya yolunu döndürür."""
+    """Returns the model checkpoint file path."""
     return CHECKPOINT_DIR / f"{model_name}_best.pt"
 
 
 def _load_trained_model(model_name: str, input_dim: int) -> torch.nn.Module:
-    """Eğitilmiş modeli checkpoint'tan yükler."""
+    """Loads a trained model from checkpoint."""
     ckpt_path = _get_checkpoint_path(model_name)
     if not ckpt_path.exists():
         raise HTTPException(
             status_code=404,
-            detail=f"'{model_name}' modeli için checkpoint bulunamadı. "
-                   f"Önce modeli eğitin: POST /train",
+            detail=f"Checkpoint not found for model '{model_name}'. "
+                   f"Train the model first: POST /train",
         )
 
-    # Model oluştur
+    # Create model
     if model_name == "transformer":
         model = get_model(model_name, input_dim=input_dim, d_model=64, n_heads=4)
     else:
         model = get_model(model_name, input_dim=input_dim, hidden_dim=32, num_layers=2)
 
-    # Checkpoint yükle
+    # Load checkpoint
     checkpoint = torch.load(ckpt_path, map_location=DEVICE, weights_only=False)
     model.load_state_dict(checkpoint["model_state_dict"])
     model.to(DEVICE)
     model.eval()
 
-    logger.info("✅ Model yüklendi: %s (epoch=%d)", model_name, checkpoint.get("epoch", -1))
+    logger.info("✅ Model loaded: %s (epoch=%d)", model_name, checkpoint.get("epoch", -1))
     return model
 
 
 def _prepare_inference_data(
     ticker: str, lookback: int, use_features: bool
 ) -> dict:
-    """Tahmin için veri hazırlar (son lookback gün)."""
+    """Prepares data for inference (last lookback days)."""
     from sklearn.preprocessing import MinMaxScaler
 
-    # Veri çek
+    # Fetch data
     df = fetch_data(ticker=ticker, period="10y", cache=True)
 
-    # Teknik göstergeler
+    # Technical indicators
     if use_features:
         df = add_all_features(df)
         feature_cols = get_feature_columns()
@@ -129,20 +129,20 @@ def _prepare_inference_data(
     scaler = MinMaxScaler(feature_range=(-1, 1))
     normalized = scaler.fit_transform(feature_data)
 
-    # Close scaler (inverse transform için)
+    # Close scaler (for inverse transform)
     close_data = df["Close"].values.reshape(-1, 1).astype(np.float32)
     close_scaler = MinMaxScaler(feature_range=(-1, 1))
     close_scaler.fit_transform(close_data)
 
-    # Sekanslar
+    # Sequences
     X, y = create_sequences(normalized, lookback=lookback)
 
-    # Test seti (son %15)
+    # Test set (last 15%)
     test_start = int(len(X) * 0.85)
     X_test = torch.tensor(X[test_start:], dtype=torch.float32)
     y_test = torch.tensor(y[test_start:], dtype=torch.float32)
 
-    # Son pencere (gelecek tahmin için)
+    # Last window (for future prediction)
     last_window = torch.tensor(
         normalized[-lookback:].reshape(1, lookback, input_dim),
         dtype=torch.float32,
@@ -167,7 +167,7 @@ def _prepare_inference_data(
 
 @app.get("/health", response_model=HealthResponse, tags=["System"])
 async def health_check():
-    """Sistem sağlık kontrolü."""
+    """System health check."""
     loaded = sum(1 for m in MODEL_REGISTRY if _get_checkpoint_path(m).exists())
     return HealthResponse(
         status="ok",
@@ -179,7 +179,7 @@ async def health_check():
 
 @app.get("/models", response_model=ModelsResponse, tags=["Models"])
 async def list_models():
-    """Kullanılabilir modellerin listesini döndürür."""
+    """Returns the list of available models."""
     models = []
     for name in MODEL_REGISTRY:
         ckpt_path = _get_checkpoint_path(name)
@@ -208,20 +208,20 @@ async def list_models():
 @app.post("/predict", response_model=PredictionResponse, tags=["Prediction"])
 async def predict(request: PredictionRequest):
     """
-    Eğitilmiş model ile tahmin yapar.
+    Makes predictions with a trained model.
 
-    Checkpoint yoksa 404 döner.
+    Returns 404 if there is no checkpoint.
     """
     model_name = request.model.lower()
 
     if model_name not in MODEL_REGISTRY:
         raise HTTPException(
             status_code=400,
-            detail=f"Geçersiz model: '{model_name}'. "
-                   f"Seçenekler: {list(MODEL_REGISTRY.keys())}",
+            detail=f"Invalid model: '{model_name}'. "
+                   f"Options: {list(MODEL_REGISTRY.keys())}",
         )
 
-    # Veri hazırla
+    # Prepare data
     try:
         data = _prepare_inference_data(
             ticker=request.ticker,
@@ -229,12 +229,12 @@ async def predict(request: PredictionRequest):
             use_features=request.use_features,
         )
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Veri hazırlama hatası: {e}")
+        raise HTTPException(status_code=500, detail=f"Data preparation error: {e}")
 
-    # Modeli yükle
+    # Load model
     model = _load_trained_model(model_name, input_dim=data["input_dim"])
 
-    # Test metrikleri
+    # Test metrics
     with torch.no_grad():
         X_test_dev = data["X_test"].to(DEVICE)
         test_preds_norm = model(X_test_dev).cpu().numpy()
@@ -254,13 +254,13 @@ async def predict(request: PredictionRequest):
     ss_tot = np.sum((test_actuals - np.mean(test_actuals)) ** 2)
     r2 = float(1 - ss_res / ss_tot) if ss_tot != 0 else 0.0
 
-    # Son pencereden tahmin
+    # Prediction from the last window
     with torch.no_grad():
         last_pred_norm = model(data["last_window"].to(DEVICE)).cpu().numpy()
 
     last_pred = float(data["close_scaler"].inverse_transform(last_pred_norm)[0, 0])
 
-    # Son 5 test tahmini
+    # Last 5 test predictions
     recent_preds = [float(x) for x in test_preds[-5:, 0]]
 
     return PredictionResponse(
@@ -283,9 +283,9 @@ async def predict(request: PredictionRequest):
 @app.post("/train", response_model=TrainResponse, tags=["Training"])
 async def train_model_endpoint(request: TrainRequest):
     """
-    Yeni model eğitir ve checkpoint olarak kaydeder.
+    Trains a new model and saves it as a checkpoint.
 
-    ⚠️ Bu endpoint uzun sürebilir (1-5 dakika).
+    ⚠️ This endpoint can take a long time (1-5 minutes).
     """
     from torch.optim.lr_scheduler import ReduceLROnPlateau
     from data_loader import prepare_data as _prepare_data
@@ -293,12 +293,12 @@ async def train_model_endpoint(request: TrainRequest):
 
     model_name = request.model.lower()
     if model_name not in MODEL_REGISTRY:
-        raise HTTPException(status_code=400, detail=f"Geçersiz model: '{model_name}'")
+        raise HTTPException(status_code=400, detail=f"Invalid model: '{model_name}'")
 
     set_seed(42)
-    logger.info("🧠 Eğitim başlıyor: %s — %s", model_name, request.ticker)
+    logger.info("🧠 Training started: %s — %s", model_name, request.ticker)
 
-    # Veri hazırla
+    # Prepare data
     data = _prepare_data(
         ticker=request.ticker,
         lookback=request.lookback,
@@ -322,7 +322,7 @@ async def train_model_endpoint(request: TrainRequest):
     best_epoch = 0
 
     for epoch in range(1, request.epochs + 1):
-        # Eğitim
+        # Training
         model.train()
         epoch_loss = 0.0
         n_batches = 0
@@ -338,7 +338,7 @@ async def train_model_endpoint(request: TrainRequest):
 
         avg_train = epoch_loss / n_batches
 
-        # Doğrulama
+        # Validation
         model.eval()
         val_loss = 0.0
         n_val = 0
@@ -362,11 +362,11 @@ async def train_model_endpoint(request: TrainRequest):
 
     elapsed = time.time() - start_time
 
-    # Checkpoint kaydet
+    # Save checkpoint
     ckpt_path = CHECKPOINT_DIR / f"{model_name}_best.pt"
     save_checkpoint(model, optimizer, best_epoch, early_stopping.best_loss, ckpt_path)
 
-    # Test metrikleri
+    # Test metrics
     model.eval()
     with torch.no_grad():
         preds_norm = model(data["X_test"].to(DEVICE)).cpu().numpy()
@@ -375,7 +375,7 @@ async def train_model_endpoint(request: TrainRequest):
     diff = preds - actuals
     mse = float(np.mean(diff ** 2))
 
-    logger.info("✅ Eğitim tamamlandı: %s — %.2f s", model_name, elapsed)
+    logger.info("✅ Training completed: %s — %.2f s", model_name, elapsed)
 
     return TrainResponse(
         status="completed",
@@ -393,7 +393,7 @@ async def train_model_endpoint(request: TrainRequest):
 
 
 # ═══════════════════════════════════════════════════════════════════
-# Çalıştırma
+# Run
 # ═══════════════════════════════════════════════════════════════════
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 """
 test_models.py
 ==============
-Model sınıfları ve veri pipeline'ı için birim testleri.
+Unit tests for model classes and data pipeline.
 """
 
 import sys
@@ -12,7 +12,7 @@ import pytest
 import torch
 import torch.nn as nn
 
-# src modülünü erişilebilir yap
+# Make src module accessible
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from models import (
@@ -26,7 +26,7 @@ from models import (
 
 
 # ═══════════════════════════════════════════════════════════════════
-# Test Sabitleri
+# Test Constants
 # ═══════════════════════════════════════════════════════════════════
 
 BATCH_SIZE = 16
@@ -40,35 +40,35 @@ DROPOUT = 0.2
 
 
 # ═══════════════════════════════════════════════════════════════════
-# Yardımcı Fonksiyonlar
+# Helper Functions
 # ═══════════════════════════════════════════════════════════════════
 
 def _make_dummy_input(input_dim: int = INPUT_DIM_SINGLE) -> torch.Tensor:
-    """Test için dummy girdi tensörü oluşturur."""
+    """Creates a dummy input tensor for testing."""
     return torch.randn(BATCH_SIZE, SEQ_LEN, input_dim)
 
 
 # ═══════════════════════════════════════════════════════════════════
-# LSTM Testleri
+# LSTM Tests
 # ═══════════════════════════════════════════════════════════════════
 
 class TestLSTMModel:
-    """LSTMModel birim testleri."""
+    """LSTMModel unit tests."""
 
     def test_output_shape_single_feature(self):
-        """Tek özellikli girdi ile çıktı şekli doğru olmalı."""
+        """Output shape should be correct with single feature input."""
         model = LSTMModel(input_dim=1, hidden_dim=HIDDEN_DIM, num_layers=NUM_LAYERS)
         out = model(_make_dummy_input(1))
         assert out.shape == (BATCH_SIZE, OUTPUT_DIM)
 
     def test_output_shape_multi_feature(self):
-        """Çoklu özellikli girdi ile çıktı şekli doğru olmalı."""
+        """Output shape should be correct with multi-feature input."""
         model = LSTMModel(input_dim=INPUT_DIM_MULTI, hidden_dim=HIDDEN_DIM)
         out = model(_make_dummy_input(INPUT_DIM_MULTI))
         assert out.shape == (BATCH_SIZE, OUTPUT_DIM)
 
     def test_gradient_flow(self):
-        """Geri yayılım sırasında gradyanlar akmalı."""
+        """Gradients should flow during backpropagation."""
         model = LSTMModel(input_dim=1)
         x = _make_dummy_input(1)
         out = model(x)
@@ -76,18 +76,18 @@ class TestLSTMModel:
         loss.backward()
 
         for name, param in model.named_parameters():
-            assert param.grad is not None, f"{name} gradyanı None"
-            assert not torch.all(param.grad == 0), f"{name} gradyanı sıfır"
+            assert param.grad is not None, f"{name} gradient is None"
+            assert not torch.all(param.grad == 0), f"{name} gradient is zero"
 
     def test_batch_size_one(self):
-        """Tek örnekli batch çalışmalı."""
+        """Single sample batch should work."""
         model = LSTMModel(input_dim=1)
         x = torch.randn(1, SEQ_LEN, 1)
         out = model(x)
         assert out.shape == (1, OUTPUT_DIM)
 
     def test_different_sequence_length(self):
-        """Farklı sekans uzunlukları ile çalışmalı."""
+        """Should work with different sequence lengths."""
         model = LSTMModel(input_dim=1)
         for seq_len in [5, 10, 50, 100]:
             x = torch.randn(BATCH_SIZE, seq_len, 1)
@@ -96,11 +96,11 @@ class TestLSTMModel:
 
 
 # ═══════════════════════════════════════════════════════════════════
-# GRU Testleri
+# GRU Tests
 # ═══════════════════════════════════════════════════════════════════
 
 class TestGRUModel:
-    """GRUModel birim testleri."""
+    """GRUModel unit tests."""
 
     def test_output_shape(self):
         model = GRUModel(input_dim=1, hidden_dim=HIDDEN_DIM)
@@ -118,10 +118,10 @@ class TestGRUModel:
         loss = model(x).sum()
         loss.backward()
         for name, param in model.named_parameters():
-            assert param.grad is not None, f"{name} gradyanı None"
+            assert param.grad is not None, f"{name} gradient is None"
 
     def test_fewer_params_than_lstm(self):
-        """GRU, LSTM'den daha az parametreye sahip olmalı."""
+        """GRU should have fewer parameters than LSTM."""
         lstm = LSTMModel(input_dim=1, hidden_dim=HIDDEN_DIM)
         gru = GRUModel(input_dim=1, hidden_dim=HIDDEN_DIM)
         lstm_params = sum(p.numel() for p in lstm.parameters())
@@ -130,11 +130,11 @@ class TestGRUModel:
 
 
 # ═══════════════════════════════════════════════════════════════════
-# BiLSTM Testleri
+# BiLSTM Tests
 # ═══════════════════════════════════════════════════════════════════
 
 class TestBiLSTMModel:
-    """BiLSTMModel birim testleri."""
+    """BiLSTMModel unit tests."""
 
     def test_output_shape(self):
         model = BiLSTMModel(input_dim=1, hidden_dim=HIDDEN_DIM)
@@ -142,7 +142,7 @@ class TestBiLSTMModel:
         assert out.shape == (BATCH_SIZE, OUTPUT_DIM)
 
     def test_more_params_than_lstm(self):
-        """BiLSTM, tek yönlü LSTM'den daha fazla parametreye sahip olmalı."""
+        """BiLSTM should have more parameters than unidirectional LSTM."""
         lstm = LSTMModel(input_dim=1, hidden_dim=HIDDEN_DIM)
         bilstm = BiLSTMModel(input_dim=1, hidden_dim=HIDDEN_DIM)
         lstm_params = sum(p.numel() for p in lstm.parameters())
@@ -155,15 +155,15 @@ class TestBiLSTMModel:
         loss = model(x).sum()
         loss.backward()
         for name, param in model.named_parameters():
-            assert param.grad is not None, f"{name} gradyanı None"
+            assert param.grad is not None, f"{name} gradient is None"
 
 
 # ═══════════════════════════════════════════════════════════════════
-# Transformer Testleri
+# Transformer Tests
 # ═══════════════════════════════════════════════════════════════════
 
 class TestTransformerModel:
-    """TransformerModel birim testleri."""
+    """TransformerModel unit tests."""
 
     def test_output_shape(self):
         model = TransformerModel(input_dim=1, d_model=64, n_heads=4)
@@ -181,10 +181,10 @@ class TestTransformerModel:
         loss = model(x).sum()
         loss.backward()
         for name, param in model.named_parameters():
-            assert param.grad is not None, f"{name} gradyanı None"
+            assert param.grad is not None, f"{name} gradient is None"
 
     def test_different_seq_lengths(self):
-        """Transformer farklı sekans uzunluklarını desteklemeli."""
+        """Transformer should support different sequence lengths."""
         model = TransformerModel(input_dim=1, d_model=64, n_heads=4, max_len=200)
         for seq_len in [5, 20, 50, 100]:
             x = torch.randn(BATCH_SIZE, seq_len, 1)
@@ -193,11 +193,11 @@ class TestTransformerModel:
 
 
 # ═══════════════════════════════════════════════════════════════════
-# Model Registry Testleri
+# Model Registry Tests
 # ═══════════════════════════════════════════════════════════════════
 
 class TestModelRegistry:
-    """MODEL_REGISTRY ve get_model testleri."""
+    """MODEL_REGISTRY and get_model tests."""
 
     def test_registry_contains_all_models(self):
         expected = {"lstm", "gru", "bilstm", "transformer"}
@@ -218,14 +218,14 @@ class TestModelRegistry:
 
 
 # ═══════════════════════════════════════════════════════════════════
-# Determinizm Testi
+# Determinism Test
 # ═══════════════════════════════════════════════════════════════════
 
 class TestDeterminism:
-    """Seed ile tekrarlanabilirlik testi."""
+    """Reproducibility test with seed."""
 
     def test_reproducibility(self):
-        """Aynı seed ile aynı sonuç üretilmeli."""
+        """Same seed should produce same result."""
         torch.manual_seed(42)
         x1 = _make_dummy_input(1)
         model1 = LSTMModel(input_dim=1, hidden_dim=HIDDEN_DIM)
@@ -240,14 +240,14 @@ class TestDeterminism:
 
 
 # ═══════════════════════════════════════════════════════════════════
-# Dropout / Eval Mode Testi
+# Dropout / Eval Mode Test
 # ═══════════════════════════════════════════════════════════════════
 
 class TestDropoutBehavior:
-    """Dropout'un train/eval modlarında farklı davranışı."""
+    """Different behavior of Dropout in train/eval modes."""
 
     def test_eval_mode_deterministic(self):
-        """Eval modunda aynı girdi aynı çıktıyı üretmeli."""
+        """Same input should produce same output in eval mode."""
         model = LSTMModel(input_dim=1, dropout=0.5)
         model.eval()
         x = _make_dummy_input(1)
